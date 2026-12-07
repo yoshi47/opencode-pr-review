@@ -18,6 +18,10 @@ on:
         required: false
         type: string
         default: high
+      review_ref:
+        required: false
+        type: string
+        default: main
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -41,6 +45,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: yoshi47/opencode-pr-review
+          ref: ${{ inputs.review_ref }}
           path: .opencode-review
           sparse-checkout: scripts
           fetch-depth: 1
