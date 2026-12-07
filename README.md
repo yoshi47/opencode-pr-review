@@ -43,6 +43,20 @@ jobs:
 
 `if:` は fork からの PR を除外します。fork のコードを読ませたくない場合に外さないでください。
 
+### Pin to a commit
+
+`@main` は更新で中身が変わるため、本番では reusable workflow と `review_ref` を同じコミット SHA に固定します。
+
+```yaml
+uses: yoshi47/opencode-pr-review/.github/workflows/review.yml@<sha>
+with:
+  pr: ${{ github.event.pull_request.number }}
+  mode: general
+  review_ref: <sha>
+```
+
+レビュー用スクリプトを更新したときは、両方の SHA を同じタイミングで上げてください。
+
 ## Modes
 
 `mode: general`（既定）の 4 レンズ:
