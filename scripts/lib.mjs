@@ -154,7 +154,7 @@ export async function callLlm({ prompt, model, apiKey, effort, session }) {
         body: JSON.stringify({
           model,
           temperature: 0,
-          max_tokens: 32000,
+          max_tokens: 128000,
           ...(effort ? { reasoning_effort: effort } : {}),
           stream: true,
           messages: [{ role: 'user', content: prompt }],
