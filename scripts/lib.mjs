@@ -156,7 +156,7 @@ export async function callLlm({ prompt, model, apiKey, effort, session }) {
         ...(effort ? { reasoning_effort: effort } : {}),
         messages: [{ role: 'user', content: prompt }],
       }),
-      signal: AbortSignal.timeout(120000),
+      signal: AbortSignal.timeout(300000),
     });
 
     if (res.ok) {
