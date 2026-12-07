@@ -17,7 +17,7 @@ on:
       effort:
         required: false
         type: string
-        default: max
+        default: high
     secrets:
       OPENCODE_API_KEY:
         required: true
