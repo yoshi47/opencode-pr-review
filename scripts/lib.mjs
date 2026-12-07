@@ -152,7 +152,7 @@ export async function callLlm({ prompt, model, apiKey, effort, session }) {
       body: JSON.stringify({
         model,
         temperature: 0,
-        max_tokens: 8000,
+        max_tokens: 32000,
         ...(effort ? { reasoning_effort: effort } : {}),
         messages: [{ role: 'user', content: prompt }],
       }),
@@ -162,7 +162,10 @@ export async function callLlm({ prompt, model, apiKey, effort, session }) {
     if (res.ok) {
       const data = await res.json();
       const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error('OpenCode Go returned no content');
+      if (!content) {
+        const reason = data.choices?.[0]?.finish_reason ?? 'unknown';
+        throw new Error(`OpenCode Go returned no content (finish_reason: ${reason})`);
+      }
       return content;
     }
 
