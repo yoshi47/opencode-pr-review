@@ -1,0 +1,60 @@
+name: OpenCode PR Review
+
+on:
+  workflow_call:
+    inputs:
+      pr:
+        required: true
+        type: number
+      mode:
+        required: false
+        type: string
+        default: general
+      model:
+        required: false
+        type: string
+        default: deepseek-v4.1-flash
+      effort:
+        required: false
+        type: string
+        default: max
+    secrets:
+      OPENCODE_API_KEY:
+        required: true
+
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v7
+        with:
+          ref: refs/pull/${{ inputs.pr }}/head
+          fetch-depth: 1
+
+      - name: Checkout review scripts
+        uses: actions/checkout@v7
+        with:
+          repository: yoshi47/opencode-pr-review
+          path: .opencode-review
+          sparse-checkout: scripts
+          fetch-depth: 1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run review
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          OPENCODE_API_KEY: ${{ secrets.OPENCODE_API_KEY }}
+          PR_NUMBER: ${{ inputs.pr }}
+          MODE: ${{ inputs.mode }}
+          OPENCODE_GO_MODEL: ${{ inputs.model }}
+          OPENCODE_GO_REASONING_EFFORT: ${{ inputs.effort }}
+        run: node .opencode-review/scripts/review.mjs
