@@ -142,31 +142,43 @@ export async function githubRequest(path, env, init = {}) {
 export async function callLlm({ prompt, model, apiKey, effort, session }) {
   const url = 'https://opencode.ai/inference/go/openai/v1/chat/completions';
   for (let attempt = 0; attempt < 3; attempt++) {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${apiKey}`,
-        'content-type': 'application/json',
-        'x-opencode-session': session,
-      },
-      body: JSON.stringify({
-        model,
-        temperature: 0,
-        max_tokens: 32000,
-        ...(effort ? { reasoning_effort: effort } : {}),
-        messages: [{ role: 'user', content: prompt }],
-      }),
-      signal: AbortSignal.timeout(600000),
-    });
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          'content-type': 'application/json',
+          'x-opencode-session': session,
+        },
+        body: JSON.stringify({
+          model,
+          temperature: 0,
+          max_tokens: 32000,
+          ...(effort ? { reasoning_effort: effort } : {}),
+          stream: true,
+          messages: [{ role: 'user', content: prompt }],
+        }),
+        signal: AbortSignal.timeout(900000),
+      });
+    } catch (e) {
+      if (attempt < 2) {
+        await sleep(5000 * (attempt + 1));
+        continue;
+      }
+      throw e;
+    }
 
     if (res.ok) {
-      const data = await res.json();
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) {
-        const reason = data.choices?.[0]?.finish_reason ?? 'unknown';
-        throw new Error(`OpenCode Go returned no content (finish_reason: ${reason})`);
+      try {
+        return await readStream(res);
+      } catch (e) {
+        if (attempt < 2 && /fetch failed|terminated|aborted|timeout/i.test(e.message)) {
+          await sleep(5000 * (attempt + 1));
+          continue;
+        }
+        throw e;
       }
-      return content;
     }
 
     if ((res.status === 429 || res.status >= 500) && attempt < 2) {
@@ -179,6 +191,46 @@ export async function callLlm({ prompt, model, apiKey, effort, session }) {
     throw new Error(`OpenCode Go ${res.status}: ${body.slice(0, 200)}`);
   }
   throw new Error('OpenCode Go: retries exhausted');
+}
+
+export async function readStream(res) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+  let finishReason = null;
+
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    let newline;
+    while ((newline = buffer.indexOf('\n')) >= 0) {
+      const line = buffer.slice(0, newline).trim();
+      buffer = buffer.slice(newline + 1);
+      if (!line.startsWith('data:')) continue;
+      const data = line.slice(5).trim();
+      if (!data || data === '[DONE]') continue;
+
+      let json;
+      try {
+        json = JSON.parse(data);
+      } catch {
+        continue;
+      }
+      if (json.error) throw new Error(json.error.message ?? 'stream error');
+
+      const choice = json.choices?.[0];
+      if (choice?.delta?.content) content += choice.delta.content;
+      if (choice?.finish_reason) finishReason = choice.finish_reason;
+    }
+  }
+
+  if (!content) {
+    throw new Error(`OpenCode Go returned no content (finish_reason: ${finishReason ?? 'unknown'})`);
+  }
+  return content;
 }
 
 function sleep(ms) {

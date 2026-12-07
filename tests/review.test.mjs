@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { buildComment, buildPrompt, lensesFor, truncateFiles } from '../scripts/lib.mjs';
+import { buildComment, buildPrompt, lensesFor, readStream, truncateFiles } from '../scripts/lib.mjs';
 
 test('lensesFor returns four general lenses', () => {
   assert.equal(lensesFor('general').length, 4);
@@ -50,4 +50,23 @@ test('truncateFiles caps a large file', () => {
   const [file] = truncateFiles([{ filename: 'big', content: 'x'.repeat(60000) }]);
   assert.match(file.content, /truncated/);
   assert.ok(file.content.length < 60000);
+});
+
+test('readStream collects content from SSE chunks', async () => {
+  const sse = [
+    'data: {"choices":[{"delta":{"reasoning_content":"thinking"}}]}',
+    '',
+    'data: {"choices":[{"delta":{"content":"OK"}}]}',
+    '',
+    'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}',
+    '',
+    'data: [DONE]',
+    '',
+  ].join('\n');
+  assert.equal(await readStream(new Response(sse, { status: 200 })), 'OK');
+});
+
+test('readStream rejects when no content arrives', async () => {
+  const sse = 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n';
+  await assert.rejects(() => readStream(new Response(sse, { status: 200 })), /no content/);
 });
