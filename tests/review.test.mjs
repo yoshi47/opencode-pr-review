@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 
-import { buildComment, buildPrompt, lensesFor, readStream, truncateFiles } from '../scripts/lib.mjs';
+import {
+  buildComment,
+  buildPrompt,
+  lensesFor,
+  readChangedFile,
+  readStream,
+  truncateFiles,
+} from '../scripts/lib.mjs';
 
 test('lensesFor returns four general lenses', () => {
   assert.equal(lensesFor('general').length, 4);
@@ -69,4 +79,24 @@ test('readStream collects content from SSE chunks', async () => {
 test('readStream rejects when no content arrives', async () => {
   const sse = 'data: {"choices":[{"delta":{},"finish_reason":"length"}]}\n\n';
   await assert.rejects(() => readStream(new Response(sse, { status: 200 })), /no content/);
+});
+
+test('readChangedFile reads regular files and skips symlinks or outside paths', () => {
+  const base = mkdtempSync(join(tmpdir(), 'review-files-'));
+  const root = join(base, 'repo');
+  mkdirSync(root);
+
+  try {
+    writeFileSync(join(root, 'ok.txt'), 'ok');
+    writeFileSync(join(base, 'secret.txt'), 'secret');
+    symlinkSync(join(root, 'ok.txt'), join(root, 'inside-link.txt'));
+    symlinkSync(join(base, 'secret.txt'), join(root, 'outside-link.txt'));
+
+    assert.equal(readChangedFile(root, 'ok.txt'), 'ok');
+    assert.equal(readChangedFile(root, 'inside-link.txt'), null);
+    assert.equal(readChangedFile(root, 'outside-link.txt'), null);
+    assert.equal(readChangedFile(root, '../secret.txt'), null);
+  } finally {
+    rmSync(base, { recursive: true, force: true });
+  }
 });

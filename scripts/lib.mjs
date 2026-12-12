@@ -1,3 +1,6 @@
+import { lstatSync, readFileSync, realpathSync } from 'node:fs';
+import { isAbsolute, join, relative, sep } from 'node:path';
+
 const MAX_FILE_CHARS = 50000;
 const MAX_TOTAL_CHARS = 200000;
 
@@ -117,6 +120,21 @@ export function truncateFiles(files) {
     total += content.length;
     return { ...file, content };
   });
+}
+
+export function readChangedFile(root, filename) {
+  const resolvedRoot = realpathSync(root);
+  const full = join(resolvedRoot, filename);
+  const stat = lstatSync(full);
+  if (!stat.isFile()) return null;
+
+  const real = realpathSync(full);
+  const rel = relative(resolvedRoot, real);
+  if (rel === '' || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    return null;
+  }
+
+  return readFileSync(real, 'utf8');
 }
 
 export async function githubRequest(path, env, init = {}) {

@@ -22,6 +22,10 @@ on:
         required: false
         type: string
         default: main
+      allow_forks:
+        required: false
+        type: boolean
+        default: false
     secrets:
       OPENCODE_API_KEY:
         required: true
@@ -40,6 +44,7 @@ jobs:
         with:
           ref: refs/pull/${{ inputs.pr }}/head
           fetch-depth: 1
+          persist-credentials: false
 
       - name: Checkout review scripts
         uses: actions/checkout@v7
@@ -49,6 +54,7 @@ jobs:
           path: .opencode-review
           sparse-checkout: scripts
           fetch-depth: 1
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -62,4 +68,5 @@ jobs:
           MODE: ${{ inputs.mode }}
           OPENCODE_GO_MODEL: ${{ inputs.model }}
           OPENCODE_GO_REASONING_EFFORT: ${{ inputs.effort }}
+          ALLOW_FORKS: ${{ inputs.allow_forks }}
         run: node .opencode-review/scripts/review.mjs
