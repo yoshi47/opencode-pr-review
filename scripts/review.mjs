@@ -1,12 +1,10 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import {
   buildComment,
   buildPrompt,
   callLlm,
   githubRequest,
   lensesFor,
+  readChangedFile,
   truncateFiles,
 } from './lib.mjs';
 
@@ -19,9 +17,17 @@ const [owner, repo] = process.env.GITHUB_REPOSITORY.split('/');
 const mode = process.env.MODE || 'general';
 const model = process.env.OPENCODE_GO_MODEL || 'deepseek-v4.1-flash';
 const effort = process.env.OPENCODE_GO_REASONING_EFFORT;
+const allowForks = process.env.ALLOW_FORKS === 'true';
+
+class SkipReview extends Error {}
 
 try {
   const pr = await githubRequest(`/repos/${owner}/${repo}/pulls/${prNumber}`, process.env);
+
+  if (!allowForks && pr.head?.repo?.full_name !== process.env.GITHUB_REPOSITORY) {
+    throw new SkipReview(`skip: PR #${prNumber} is from ${pr.head?.repo?.full_name ?? 'an unknown fork'}`);
+  }
+
   const files = await githubRequest(
     `/repos/${owner}/${repo}/pulls/${prNumber}/files?per_page=100`,
     process.env,
@@ -36,7 +42,8 @@ try {
       .filter(file => file.status !== 'removed')
       .map(file => {
         try {
-          return { filename: file.filename, content: readFileSync(join(process.cwd(), file.filename), 'utf8') };
+          const content = readChangedFile(process.cwd(), file.filename);
+          return content === null ? null : { filename: file.filename, content };
         } catch {
           return null;
         }
@@ -78,6 +85,10 @@ try {
 
   console.log(`reviewed #${prNumber} (${mode}) with ${sections.length} lenses`);
 } catch (e) {
-  console.error(`review failed: ${e.message}`);
-  process.exitCode = 1;
+  if (e instanceof SkipReview) {
+    console.log(e.message);
+  } else {
+    console.error(`review failed: ${e.message}`);
+    process.exitCode = 1;
+  }
 }
